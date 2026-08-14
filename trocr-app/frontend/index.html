@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TrOCR - Handwritten Text Recognition Studio</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Navigation Header -->
+        <header class="app-header">
+            <div class="brand">
+                <div class="logo-icon">✍️</div>
+                <div class="brand-text">
+                    <h1>TrOCR Studio</h1>
+                    <span class="subtitle">Transformer-based Handwritten Optical Character Recognition</span>
+                </div>
+            </div>
+            <div class="header-status">
+                <div class="status-pill" id="device-pill">
+                    <span class="dot"></span>
+                    <span id="device-name">Detecting...</span>
+                </div>
+                <div class="status-pill model-pill" id="model-pill">
+                    <span class="model-icon">🧠</span>
+                    <span id="model-name">TrOCR Base</span>
+                </div>
+                <div class="status-pill" id="dataset-pill" title="Corrected lines saved for fine-tuning (see train.py)">
+                    <span class="model-icon">🎯</span>
+                    <span id="dataset-count">0</span>&nbsp;corrections
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Workspace Grid -->
+        <main class="workspace-grid">
+            <!-- Left Panel: Input & Interactive Bounding Box Canvas -->
+            <section class="card panel-input">
+                <div class="panel-header">
+                    <h2>Document Canvas</h2>
+                    <div class="panel-actions">
+                        <div class="sample-selector">
+                            <label for="sample-select">Samples:</label>
+                            <select id="sample-select">
+                                <option value="">Select a sample image...</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-secondary btn-sm" id="btn-crop-mode" title="Toggle manual region crop mode">
+                            ✂️ Manual Crop
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Dropzone & Canvas Container -->
+                <div class="canvas-viewport" id="canvas-viewport">
+                    <div class="dropzone" id="dropzone">
+                        <div class="dropzone-icon">📥</div>
+                        <h3>Drag & Drop Notes / Documents</h3>
+                        <p>Supports single/multiple images or PDF documents</p>
+                        <label for="file-input" class="btn btn-primary">Browse Files</label>
+                        <input type="file" id="file-input" accept="image/*,application/pdf" multiple style="display: none;">
+                    </div>
+
+                    <!-- Main Image & Bounding Box Overlay Wrapper -->
+                    <div class="image-wrapper" id="image-wrapper" style="display: none;">
+                        <img id="document-img" alt="Uploaded Handwritten Document">
+                        <div class="overlay-layer" id="overlay-layer"></div>
+                        <div class="crop-box" id="crop-box" style="display: none;"></div>
+                    </div>
+
+                    <!-- Loader Overlay -->
+                    <div class="canvas-loader" id="canvas-loader" style="display: none;">
+                        <div class="spinner"></div>
+                        <p id="loader-text">Segmenting Lines & Running TrOCR...</p>
+                    </div>
+                </div>
+
+                <div class="canvas-toolbar" id="canvas-toolbar" style="display: none;">
+                    <span class="line-badge" id="line-count-badge">0 Lines Detected</span>
+                    <div class="page-controls" id="page-controls" style="display: none; align-items: center; gap: 8px;">
+                        <button class="btn btn-secondary btn-sm" id="btn-prev-page">◀ Prev</button>
+                        <span id="page-indicator" style="font-size: 13px; font-weight: 500;">Page 1 of 1</span>
+                        <button class="btn btn-secondary btn-sm" id="btn-next-page">Next ▶</button>
+                    </div>
+                    <div>
+                        <button class="btn btn-secondary btn-sm" id="btn-resegment">🔄 Re-segment</button>
+                        <button class="btn btn-outline btn-sm" id="btn-clear">🗑️ Clear Image</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Panel: Transcribed Text & Line Inspector -->
+            <section class="card panel-output">
+                <div class="panel-header">
+                    <h2>Recognized Text</h2>
+                    <div class="panel-actions">
+                        <button class="btn btn-secondary btn-sm" id="btn-copy">📋 Copy</button>
+                        <button class="btn btn-primary btn-sm" id="btn-export">📥 Export .TXT</button>
+                    </div>
+                </div>
+
+                <!-- Tab Navigation: Full Document vs Line Breakdown vs Summarize -->
+                <div class="tab-nav">
+                    <button class="tab-btn active" data-tab="full-text">Full Document</button>
+                    <button class="tab-btn" data-tab="line-breakdown">Line Inspection</button>
+                    <button class="tab-btn" id="tab-summary-btn" data-tab="summary">Summary</button>
+                </div>
+
+                <div class="tab-content active" id="tab-full-text">
+                    <textarea id="text-editor" placeholder="Recognized text will appear here. You can edit, copy, or export it anytime..." spellcheck="false"></textarea>
+                </div>
+
+                <div class="tab-content" id="tab-line-breakdown">
+                    <div class="lines-list" id="lines-list">
+                        <p class="empty-state">No lines processed yet. Upload an image to view line-by-line breakdown.</p>
+                    </div>
+                </div>
+
+                <div class="tab-content" id="tab-summary">
+                    <div class="summary-controls" style="padding: 16px; border-bottom: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 12px; background: rgba(15, 23, 42, 0.2);">
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <div class="selector-item" style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                                <label for="summary-mode" style="font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Mode</label>
+                                <select id="summary-mode" style="width: 100%;">
+                                    <option value="extractive">Extractive (Fast)</option>
+                                    <option value="abstractive">Abstractive (Local Model)</option>
+                                </select>
+                            </div>
+                            <div class="selector-item" style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                                <label for="summary-length" style="font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Length</label>
+                                <select id="summary-length" style="width: 100%;">
+                                    <option value="short">Short</option>
+                                    <option value="medium" selected>Medium</option>
+                                    <option value="long">Long</option>
+                                </select>
+                            </div>
+                            <div class="selector-item" id="summary-scope-wrapper" style="display: none; flex-direction: column; gap: 4px; flex: 1; min-width: 120px;">
+                                <label for="summary-scope" style="font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Scope</label>
+                                <select id="summary-scope" style="width: 100%;">
+                                    <option value="document">Entire Document</option>
+                                    <option value="page">Current Page Only</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary" id="btn-summarize" style="justify-content: center; width: 100%;">✍️ Generate Summary</button>
+                    </div>
+                    <div style="flex: 1; display: flex; flex-direction: column; min-height: 0; background: #0b1120;">
+                        <textarea id="summary-text-box" style="flex: 1; background: transparent; color: var(--text-main); border: none; padding: 20px; font-family: var(--font-sans); font-size: 14px; line-height: 1.6; resize: none; outline: none;" readonly placeholder="Your summary will appear here after clicking Generate Summary..."></textarea>
+                        
+                        <div id="summary-stats-footer" style="display: none; padding: 12px 20px; background: rgba(15, 23, 42, 0.9); border-top: 1px solid var(--border-color); font-size: 12px; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+                            <span>Original: <strong id="sum-original-words" style="color: var(--accent-teal);">0</strong> words</span>
+                            <span>Summary: <strong id="sum-summary-words" style="color: var(--accent-teal);">0</strong> words</span>
+                            <span>Ratio: <strong id="sum-ratio" style="color: var(--accent-amber);">0%</strong></span>
+                            <span id="sum-cached-badge" style="background: var(--primary-blue); color: white; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; display: none;">CACHED</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Performance Stats Footer -->
+                <div class="stats-footer">
+                    <div class="stat-item">
+                        <span class="stat-label">Words:</span>
+                        <span class="stat-value" id="stat-words">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Characters:</span>
+                        <span class="stat-value" id="stat-chars">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Time:</span>
+                        <span class="stat-value" id="stat-time">0.0s</span>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
